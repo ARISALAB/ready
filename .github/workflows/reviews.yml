@@ -1,0 +1,38 @@
+# Κριτικές Google στην αρχική (ελληνικά + αγγλικά), ως κανονικό κείμενο.
+# Κάθε πρωί ή με το χέρι ("Run workflow"). Αν βρει νέα κριτική: commit + deploy.
+name: Google reviews
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: reviews
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Λήψη κριτικών
+        run: python3 _scripts/update_reviews.py
+      - name: Commit και deploy αν άλλαξε κάτι
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet; then echo "Καμία νέα κριτική"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Κριτικές Google: ενημέρωση"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          # Τα commits του bot δεν ξεκινούν μόνα τους το deploy
+          gh workflow run jekyll-gh-pages.yml --ref main

@@ -1,0 +1,24 @@
+/* Κριτικές Google στην αρχική (βλ. _scripts/update_reviews.py) */
+.reviews { border-bottom: 1px solid var(--line); }
+.rv-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 24px 48px; margin-bottom: 52px; }
+.rv-score { display: flex; align-items: baseline; gap: 14px; }
+.rv-num { font-family: var(--serif); font-size: clamp(3.2rem, 6vw, 4.4rem); line-height: .9; color: var(--gold); }
+.rv-count { color: var(--muted); font-size: .95rem; }
+.rv-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, 1fr); column-gap: 56px; }
+.rv-item { grid-column: span 2; border-top: 1px solid var(--line); padding: 32px 0 44px; display: flex; flex-direction: column; gap: 22px; }
+.rv-long { grid-column: span 3; border-top-color: var(--gold); }
+.rv-quote { margin: 0; }
+.rv-quote p + p { margin-top: .9em; }
+.rv-long .rv-quote p:first-child { font-family: var(--serif); font-size: 1.32rem; line-height: 1.5; }
+.rv-long .rv-quote p + p { color: var(--muted); }
+.rv-by { display: flex; flex-direction: column; gap: 2px; margin-top: auto; }
+.rv-name { font-weight: 600; }
+.rv-meta { font-size: .86rem; color: var(--muted); }
+.rv-stars { color: var(--gold); letter-spacing: .1em; margin-right: 4px; }
+.rv-links { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 28px; }
+.rv-write { color: var(--gold-soft); font-weight: 600; font-size: .95rem; text-underline-offset: 4px; }
+@media (max-width: 860px) {
+  .rv-list { display: block; }
+  .rv-item { padding: 26px 0 32px; }
+  .rv-head { margin-bottom: 36px; }
+}
