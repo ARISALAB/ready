@@ -19,9 +19,10 @@ API = os.environ.get("REVIEWS_API", "https://reviewsakron.netlify.app/api/review
 CLIENT = "akron"
 MIN_STARS = 5
 MAX = 12
-LONG = 220  # από τόσους χαρακτήρες και πάνω μπαίνει στη φαρδιά στήλη
 # Ονόματα που δεν εμφανίζονται στο site (πεζά)
 EXCLUDE = {"pandrosou garden"}
+# Χωρίς φωτογραφία, μόνο το αρχικό τους σε χρυσό κύκλο (πεζά). Σβήσε ένα όνομα για να φανεί η εικόνα του.
+NO_PHOTO = {"orfi1990", "εστιατοριο φλαμπουρο"}
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 START, END = "<!-- AKRON-REVIEWS:START -->", "<!-- AKRON-REVIEWS:END -->"
@@ -35,14 +36,26 @@ MONTHS = {
 }
 T = {
     "el": {"eyebrow": "Κριτικές Google", "title": "Τι λένε όσοι δούλεψαν μαζί μας",
-           "one": "1 κριτική στο Google", "many": "{} κριτικές στο Google",
-           "all": "Όλες οι κριτικές στο Google", "write": "Γράψτε κριτική",
-           "stars": "{} στα 5 αστέρια", "dec": ",", "tr": ""},
+           "one": "1 κριτική", "many": "{} κριτικές", "all": "Όλες στο Google", "write": "Γράψτε κριτική",
+           "stars": "{} στα 5 αστέρια", "dec": ",", "tr": "", "reply": "Απάντηση ιδιοκτήτη",
+           "more": "Περισσότερα", "less": "Λιγότερα", "prev": "Προηγούμενες", "next": "Επόμενες"},
     "en": {"eyebrow": "Google reviews", "title": "What people who worked with us say",
-           "one": "1 review on Google", "many": "{} reviews on Google",
-           "all": "See all reviews on Google", "write": "Write a review",
-           "stars": "{} out of 5 stars", "dec": ".", "tr": "translated from Greek"},
+           "one": "1 review", "many": "{} reviews", "all": "See all on Google", "write": "Write a review",
+           "stars": "{} out of 5 stars", "dec": ".", "tr": "translated from Greek", "reply": "Response from the owner",
+           "more": "Read more", "less": "Show less", "prev": "Previous", "next": "Next"},
 }
+# Ίδια σχέδια με το widget μας (reviewsakron.netlify.app/widget.js)
+GMARK = ('<svg class="rv-g" viewBox="0 0 48 48" role="img" aria-label="Google"><path fill="#4285F4" d="M45.1 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h11.8c-.5 2.8-2.1 5.1-4.4 6.7v5.5h7.1c4.2-3.8 6.6-9.5 6.6-16.2z"/>'
+         '<path fill="#34A853" d="M24 46c5.9 0 10.9-2 14.5-5.3l-7.1-5.5c-2 1.3-4.5 2.1-7.4 2.1-5.7 0-10.5-3.8-12.2-9H4.5v5.7C8.1 41.1 15.5 46 24 46z"/>'
+         '<path fill="#FBBC05" d="M11.8 28.3c-.4-1.3-.7-2.8-.7-4.3s.3-3 .7-4.3V14H4.5C3 17 2.2 20.4 2.2 24s.8 7 2.3 10l7.3-5.7z"/>'
+         '<path fill="#EA4335" d="M24 10.7c3.2 0 6.1 1.1 8.4 3.3l6.3-6.3C34.9 4.2 29.9 2 24 2 15.5 2 8.1 6.9 4.5 14l7.3 5.7c1.7-5.2 6.5-9 12.2-9z"/></svg>')
+ARROW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{}"/></svg>'
+
+
+def stars(value, t, cls=""):
+    label = t["stars"].format(f"{value:.1f}".replace(".0", "").replace(".", t["dec"]))
+    return (f'<span class="rv-stars{cls}" role="img" aria-label="{label}">'
+            f'<span class="rv-off">★★★★★</span><span class="rv-on" style="width:{value * 20:.0f}%">★★★★★</span></span>')
 
 
 def fetch():
@@ -64,27 +77,43 @@ def link(url):
     return html.escape(url) if str(url or "").startswith("https://") else ""
 
 
+def photo(r):
+    """Καθαρή φωτογραφία προφίλ Google (χωρίς το σηματάκι Local Guide), ή κενό."""
+    url = str(r.get("photo") or "")
+    if (r.get("author") or "").strip().lower() in NO_PHOTO or not url.startswith("https://lh3.googleusercontent.com/"):
+        return ""
+    return url.split("=")[0] + "=s192-c"
+
+
 def item(r, lang, tr):
     t = T[lang]
     original = r["text"].strip()
     author = (r.get("author") or "").strip()
     text, text_lang, note = original, "el" if re.search("[α-ωΑ-Ω]", original) else "en", ""
     if lang == "en" and (author, original) in tr:
-        text, text_lang, note = tr[(author, original)], "en", " · " + t["tr"]
+        text, text_lang, note = tr[(author, original)], "en", f"<span>{t['tr']}</span>"
     paras = "".join(f"<p>{html.escape(p.strip())}</p>" for p in re.split(r"\n+", text) if p.strip())
     when = ""
     try:
         d = datetime.fromisoformat(str(r.get("date"))[:10])
-        when = f' · <time datetime="{d:%Y-%m-%d}">{MONTHS[lang][d.month - 1]} {d.year}</time>'
+        when = f'<time datetime="{d:%Y-%m-%d}">{MONTHS[lang][d.month - 1]} {d.year}</time>'
     except ValueError:
         pass
-    n = int(r["stars"])
+    img = ""
+    if photo(r):
+        img = (f'<img src="{html.escape(photo(r))}" alt="" width="60" height="60" loading="lazy" '
+               'decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">')
+    reply = ""
+    if r.get("reply"):
+        reply = f'<p class="rv-reply"><b>{t["reply"]}</b>{html.escape(str(r["reply"]).strip())}</p>'
     return (
-        f'<li class="rv-item{" rv-long" if len(original) >= LONG else ""}">'
+        '<li class="rv-card"><div class="rv-by">'
+        f'<span class="rv-photo"><span aria-hidden="true">{html.escape(author[:1].upper())}</span>{img}</span>'
+        f'<p><span class="rv-name">{html.escape(author)}</span><span class="rv-meta">{when}{note}</span></p>{GMARK}</div>'
+        f'{stars(float(r["stars"]), t)}'
         f'<blockquote class="rv-quote" lang="{text_lang}">{paras}</blockquote>'
-        f'<p class="rv-by"><span class="rv-name">{html.escape(author)}</span>'
-        f'<span class="rv-meta"><span class="rv-stars" role="img" aria-label="{t["stars"].format(n)}">{"★" * n}</span>'
-        f" Google{when}{note}</span></p></li>"
+        f'<button class="rv-more" type="button" aria-expanded="false" data-more="{t["more"]}" data-less="{t["less"]}" hidden>{t["more"]}</button>'
+        f'{reply}</li>'
     )
 
 
@@ -94,18 +123,21 @@ def section(data, reviews, lang, tr):
     score = f'{float(data.get("rating") or 0):.1f}'.replace(".", t["dec"])
     count = t["one"] if total == 1 else t["many"].format(total)
     links = ""
+    if link(data.get("newReviewUri")):
+        links += f'<a class="btn btn-gold" href="{link(data["newReviewUri"])}" target="_blank" rel="noopener">{t["write"]}</a>'
     if link(data.get("mapsUri")):
         links += f'<a class="btn btn-ghost" href="{link(data["mapsUri"])}" target="_blank" rel="noopener">{t["all"]}</a>'
-    if link(data.get("newReviewUri")):
-        links += f'<a class="rv-write" href="{link(data["newReviewUri"])}" target="_blank" rel="noopener">{t["write"]}</a>'
     return (
-        f'{START}\n<link rel="stylesheet" href="/assets/reviews.css?v=1">\n'
+        f'{START}\n<link rel="stylesheet" href="/assets/reviews.css?v=3">\n'
         '<section class="reviews" id="reviews" aria-labelledby="reviews-h"><div class="wrap">'
-        f'<div class="rv-head"><div><p class="eyebrow">{t["eyebrow"]}</p>'
-        f'<h2 class="h2" id="reviews-h">{t["title"]}</h2></div>'
-        f'<p class="rv-score"><span class="rv-num">{score}</span> <span class="rv-count">{count}</span></p></div>'
-        f'<ul class="rv-list">{"".join(item(r, lang, tr) for r in reviews)}</ul>'
-        f'<p class="rv-links">{links}</p></div></section>\n{END}'
+        f'<h2 class="h2" id="reviews-h">{t["title"]}</h2>'
+        f'<div class="rv-head"><div class="rv-score"><span class="rv-num">{score}</span><p><span class="rv-label">{t["eyebrow"]}</span>'
+        f'{stars(float(data.get("rating") or 0), t, " rv-big")}<span class="rv-count">{count}</span></p></div>'
+        f'<p class="rv-links">{links}</p></div>'
+        f'<div class="rv-rail"><ul class="rv-track" tabindex="0" aria-labelledby="reviews-h">{"".join(item(r, lang, tr) for r in reviews)}</ul>'
+        f'<button class="rv-nav rv-prev" type="button" aria-label="{t["prev"]}" hidden>{ARROW.format("M15 18l-6-6 6-6")}</button>'
+        f'<button class="rv-nav rv-next" type="button" aria-label="{t["next"]}" hidden>{ARROW.format("M9 18l6-6-6-6")}</button></div>'
+        f'</div></section>\n<script src="/assets/reviews.js?v=1" defer></script>\n{END}'
     )
 
 
@@ -136,9 +168,8 @@ def main():
     reviews = [r for r in (data.get("reviews") or [])
                if (r.get("stars") or 0) >= MIN_STARS and (r.get("text") or "").strip()
                and (r.get("author") or "").strip().lower() not in EXCLUDE]
-    # Πρώτα οι αναλυτικές, μετά οι σύντομες· σε κάθε ομάδα οι νεότερες πρώτες
-    reviews.sort(key=lambda r: str(r.get("date") or ""), reverse=True)
-    reviews.sort(key=lambda r: len(r["text"].strip()) < LONG)
+    # Οι νεότερες πρώτες· της ίδιας μέρας, πρώτα όσες έχουν φωτογραφία
+    reviews.sort(key=lambda r: (str(r.get("date") or "")[:10], bool(photo(r))), reverse=True)
     reviews = reviews[:MAX]
     if not reviews:
         print("::warning::Δεν βρέθηκαν κριτικές. Τα αρχεία μένουν όπως είναι.")
